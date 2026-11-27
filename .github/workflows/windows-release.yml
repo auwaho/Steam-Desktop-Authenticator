@@ -37,6 +37,8 @@ jobs:
             -p:PublishSingleFile=true -p:PublishReadyToRun=false -o $publishDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item -LiteralPath 'LICENSE' -Destination $publishDir
+          Get-ChildItem -LiteralPath $publishDir -File -Filter '*.pdb' -Recurse |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName }
           Compress-Archive -Path "$publishDir/*" -DestinationPath $archive
 
       - name: Update Latest Build
@@ -54,7 +56,11 @@ jobs:
 
           $tag = 'latest-build'
           $archive = Join-Path $env:RUNNER_TEMP 'TradeOnSda-win-x64.zip'
-          $notes = "Windows x64 build from commit $env:GITHUB_SHA. Extract the ZIP and run TradeOnSda.Desktop.exe. Requires the .NET 8 x64 Runtime."
+          $notes = @"
+          GitHub Actions automatically updates this Windows x64 release after a successful build of the main branch. This build is from commit $env:GITHUB_SHA.
+
+          Extract the ZIP and run TradeOnSda.Desktop.exe. Requires the .NET 8 x64 Runtime.
+          "@
 
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view $tag --json isDraft *> $null
