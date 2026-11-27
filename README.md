@@ -4,8 +4,9 @@
 Multi-platform desktop version of the authenticator, replacing the mobile app steam. Developed by the TradeOn team on a volunteer basis. You can integrate maFile from any SDA version and TradeOnSDA will work with it.
 ## Disclaimer: We are in no way affiliated with Steam and this is not an official development. We do not provide personal support for TradeOnSDA and everything you see is done on a volunteer basis. Our development is open source and you can make sure that we do not receive any data from your accounts, so we are not responsible for any problems with your accounts that were added. Our application was created for experienced users who understand exactly why they need the desktop version of the authenticator
 
-# [Click to download](https://github.com/TradeOnSolutions/Steam-Desktop-Authenticator/releases/download/release_1_8/TradeOn.SDA_1_8_win.zip)
-Now works on Windows, in the future on mac and linux.
+# [Download the latest Windows build](https://github.com/auwaho/Steam-Desktop-Authenticator/releases/download/latest-build/TradeOnSda-win-x64.zip)
+
+Extract the ZIP and run `TradeOnSda.Desktop.exe`. Requires the .NET 8 x64 Runtime. Each successful build from `main` updates the `latest-build` release.
 
 ![enter image description here](https://sun9-68.userapi.com/impg/LvYPbDvlNLgYQAHeBzy79WT2Ep9cEO3EZFWDPQ/lNxauA6UsgU.jpg?size=807x495&quality=96&sign=dca595a13a43240080942e3c61b5fee7&type=album)
 
@@ -58,8 +59,8 @@ Now works on Windows, in the future on mac and linux.
 ## Detailed setup instructions
 
 1. **We recommend that you check your computer with an antivirus beforehand to make sure that you do not have malicious programs that can steal your accounts.**
-2. Check the [latest versions page](https://github.com/TradeOnSolutions/Steam-Desktop-Authenticator/releases), and download the latest .zip (not the source code one).
-3. Run `TradeOnSda.exe` and click `import account`
+2. Download `TradeOnSda-win-x64.zip` from the link above and extract it.
+3. Run `TradeOnSda.Desktop.exe` and click `Import account`.
    ![enter image description here](https://sun9-79.userapi.com/impg/hLepstRd4cHKVn-IZiYlY7q9kliotiXoZITVrA/8ZbWh-8I7pg.jpg?size=510x451&quality=96&sign=5ba90dfab68cfb3bbdb0a842c516c3f8&type=album)
 4. After that, find the miFile files on your computer that you want to add to TradeOnSda (you can select many accounts at once)
 5. After adding MaFile - you need to `enter the password` from the added steam account and click `Try login`. You will also be able to specify the HTTP Proxy, through which this account will work (this is not required, you can not specify a proxy)

@@ -1,0 +1,77 @@
+name: Publish Windows build
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: latest-build
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        id: dotnet
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and package Windows x64
+        shell: pwsh
+        env:
+          SDK_VERSION: ${{ steps.dotnet.outputs.dotnet-version }}
+        run: |
+          $publishDir = Join-Path $env:RUNNER_TEMP 'TradeOnSda-publish'
+          $archive = Join-Path $env:RUNNER_TEMP 'TradeOnSda-win-x64.zip'
+          dotnet new globaljson --sdk-version $env:SDK_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish TradeOnSda/TradeOnSda.Desktop/TradeOnSda.Desktop.csproj `
+            -c Release -f net8.0 -r win-x64 --self-contained false -p:Platform=AnyCPU `
+            -p:PublishSingleFile=true -p:PublishReadyToRun=false -o $publishDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "$publishDir/*" -DestinationPath $archive
+
+      - name: Update Latest Build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $mainCommit = gh api "repos/$env:GH_REPO/commits/main" --jq '.sha'
+          if ($mainCommit -ne $env:GITHUB_SHA) {
+            Write-Host 'Skipping publication because main has advanced.'
+            exit 0
+          }
+
+          $tag = 'latest-build'
+          $archive = Join-Path $env:RUNNER_TEMP 'TradeOnSda-win-x64.zip'
+          $notes = "Windows x64 build from commit $env:GITHUB_SHA. Extract the ZIP and run TradeOnSda.Desktop.exe. Requires the .NET 8 x64 Runtime."
+
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $tag --json isDraft *> $null
+          $releaseExists = $LASTEXITCODE -eq 0
+          gh api "repos/$env:GH_REPO/git/ref/tags/$tag" *> $null
+          $tagExists = $LASTEXITCODE -eq 0
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          if ($releaseExists) {
+            gh release edit $tag --target $env:GITHUB_SHA --draft=true
+          } else {
+            gh release create $tag --target $env:GITHUB_SHA --draft --title 'Latest Build' --notes $notes
+          }
+
+          gh release upload $tag $archive --clobber
+          if ($tagExists) {
+            gh api --method PATCH "repos/$env:GH_REPO/git/refs/tags/$tag" -f "sha=$env:GITHUB_SHA" -F 'force=true' --silent
+          } else {
+            gh api --method POST "repos/$env:GH_REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:GITHUB_SHA" --silent
+          }
+          gh release edit $tag --target $env:GITHUB_SHA --notes $notes --draft=false --latest
