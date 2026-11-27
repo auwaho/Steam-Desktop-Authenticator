@@ -21,8 +21,7 @@ public class SteamRestClient
             {
                 Proxy = proxy,
                 FollowRedirects = true,
-                AutomaticDecompression =
-                    DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+                AutomaticDecompression = SteamHttpHeaders.SupportedDecompressionMethods,
             });
 
         Proxy = proxy;
@@ -157,9 +156,8 @@ public class SteamRestClient
     private static void AddHeadersToRequest(RestRequest request, string? referer = Endpoints.SteamCommunityUrl)
     {
         request.AddHeader("Accept", "application/json, text/javascript;q=0.9, */*;q=0.5");
-        request.AddHeader("User-Agent", 
-            "Mozilla/5.0 (Linux; U; Android 9; en-us; Valve Steam App Version/3) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/44.0.2403.133 Mobile Safari/537.36");
-        request.AddHeader("Accept-Encoding", "gzip, deflate, br");
+        request.AddHeader("User-Agent", SteamHttpHeaders.MobileUserAgent);
+        request.AddHeader("Accept-Encoding", SteamHttpHeaders.AcceptEncoding);
         request.AddHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
 
         if (referer != null)

@@ -14,6 +14,7 @@ namespace TradeOnSda.Data;
 public class SdaWithCredentials
 {
     private readonly SdaManager _sdaManager;
+    private readonly CancellationTokenSource _autoConfirmCancellation = new();
 
     public SteamGuardAccount SteamGuardAccount { get; set; }
 
@@ -33,84 +34,86 @@ public class SdaWithCredentials
 
         SdaState = new SdaState();
 
-        Task.Run(AutoConfirmWorkingLoop);
+        Task.Run(AutoConfirmWorkingLoop, _autoConfirmCancellation.Token);
     }
+
+    internal void StopAutoConfirm() => _autoConfirmCancellation.Cancel();
 
     private async Task AutoConfirmWorkingLoop()
     {
-        while (true)
+        var cancellationToken = _autoConfirmCancellation.Token;
+
+        if (SdaSettings.IsEnabledAutoConfirm)
         {
-            await ProcessAutoConfirmAsync();
+            var initialDelay = TimeSpan.FromMilliseconds(Random.Shared.Next(0, 5001));
+            await Task.Delay(initialDelay, cancellationToken);
         }
 
-        // ReSharper disable once FunctionNeverReturns
+        while (!cancellationToken.IsCancellationRequested)
+            await ProcessAutoConfirmAsync(cancellationToken);
     }
 
-    private async Task ProcessAutoConfirmAsync()
+    private async Task ProcessAutoConfirmAsync(CancellationToken cancellationToken)
     {
         if (!SdaSettings.IsEnabledAutoConfirm)
         {
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
             return;
         }
 
         try
         {
-            var confirmations = (await SteamGuardAccount.FetchConfirmationAsync())
+            var confirmations = (await SteamGuardAccount.FetchConfirmationAsync(cancellationToken))
                 .Where(t => t.ConfirmationType is ConfirmationType.MarketSellTransaction
                     or ConfirmationType.Trade or ConfirmationType.Order).ToArray();
 
-            if (confirmations.Length == 0)
-            {
-                await Task.Delay(SdaSettings.AutoConfirmDelay);
-                return;
-            }
-            
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (confirmations.Length > 0)
+                await SteamGuardAccount.AcceptConfirmationsAsync(confirmations, cancellationToken);
 
-            await SteamGuardAccount.AcceptConfirmationsAsync(confirmations.ToArray());
-
-            await Task.Delay(SdaSettings.AutoConfirmDelay);
+            await Task.Delay(SdaSettings.AutoConfirmDelay, cancellationToken);
         }
         catch (RequestException e)
         {
             if (e.HttpStatusCode == HttpStatusCode.Unauthorized)
             {
-                await Task.Delay(SdaSettings.AutoConfirmDelay);
-                
+                await Task.Delay(SdaSettings.AutoConfirmDelay, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+
                 try
                 {
                     var result =
                         await SteamGuardAccount.LoginAgainAsync(SteamGuardAccount.MaFile.AccountName,
-                            Credentials.Password);
+                            Credentials.Password, cancellationToken);
 
                     if (result != null)
                     {
-                        await Task.Delay(SdaSettings.AutoConfirmDelay * 5);
+                        await Task.Delay(SdaSettings.AutoConfirmDelay * 5, cancellationToken);
                         return;
                     }
 
+                    cancellationToken.ThrowIfCancellationRequested();
                     await _sdaManager.SaveMaFile(SteamGuardAccount);
                     return;
                 }
-                catch (Exception)
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    await Task.Delay(SdaSettings.AutoConfirmDelay * 5);
+                    await Task.Delay(SdaSettings.AutoConfirmDelay * 5, cancellationToken);
                     return;
                 }
             }
 
             if (e.HttpStatusCode == HttpStatusCode.TooManyRequests)
             {
-                await Task.Delay(3 * SdaSettings.AutoConfirmDelay);
+                await Task.Delay(3 * SdaSettings.AutoConfirmDelay, cancellationToken);
                 return;
             }
 
-            await Task.Delay(SdaSettings.AutoConfirmDelay);
+            await Task.Delay(SdaSettings.AutoConfirmDelay, cancellationToken);
         }
-        catch (Exception)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            await Task.Delay(SdaSettings.AutoConfirmDelay);
+            await Task.Delay(SdaSettings.AutoConfirmDelay, cancellationToken);
         }
     }
 

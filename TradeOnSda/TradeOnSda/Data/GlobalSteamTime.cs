@@ -34,10 +34,7 @@ public class GlobalSteamTime : ISteamTime
 
     public async Task<long> GetCurrentSteamTimeAsync(CancellationToken cancellationToken)
     {
-        if (_timeDifference != null)
-            return GetCurrentSteamTimeInternal();
-
-        await _asyncLock.LockAsync(cancellationToken);
+        using var releaser = await _asyncLock.LockAsync(cancellationToken);
 
         if (_timeDifference != null)
             return GetCurrentSteamTimeInternal();

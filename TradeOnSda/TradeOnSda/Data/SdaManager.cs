@@ -157,6 +157,7 @@ public class SdaManager : ReactiveObservableCollection<SdaWithCredentials>
 
     public async Task RemoveAccountAsync(SdaWithCredentials sdaWithCredentials)
     {
+        sdaWithCredentials.StopAutoConfirm();
         _items.Remove(sdaWithCredentials);
 
         await SaveSettingsAsync();
