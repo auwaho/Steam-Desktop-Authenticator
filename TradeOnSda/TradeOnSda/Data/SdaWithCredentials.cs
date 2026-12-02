@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
+using Nito.AsyncEx;
 using SteamAuthentication.Exceptions;
 using SteamAuthentication.LogicModels;
 using SteamAuthentication.Models;
@@ -14,7 +15,8 @@ namespace TradeOnSda.Data;
 public class SdaWithCredentials
 {
     private readonly SdaManager _sdaManager;
-    private readonly CancellationTokenSource _autoConfirmCancellation = new();
+    private readonly CancellationTokenSource _accountCancellation = new();
+    private readonly AsyncLock _sessionLock = new();
 
     public SteamGuardAccount SteamGuardAccount { get; set; }
 
@@ -34,14 +36,71 @@ public class SdaWithCredentials
 
         SdaState = new SdaState();
 
-        Task.Run(AutoConfirmWorkingLoop, _autoConfirmCancellation.Token);
+        Task.Run(AutoConfirmWorkingLoop, _accountCancellation.Token);
     }
 
-    internal void StopAutoConfirm() => _autoConfirmCancellation.Cancel();
+    internal void StopAutoConfirm() => _accountCancellation.Cancel();
+
+    internal async Task<SdaConfirmation[]> FetchConfirmationsWithReLoginAsync()
+    {
+        var cancellationToken = _accountCancellation.Token;
+        cancellationToken.ThrowIfCancellationRequested();
+        var account = SteamGuardAccount;
+        var previousMaFile = account.MaFile;
+
+        try
+        {
+            return await account.FetchConfirmationAsync(cancellationToken);
+        }
+        catch (RequestException e) when (e.HttpStatusCode == HttpStatusCode.Unauthorized)
+        {
+            var error = await ReLoginAsync(previousMaFile, cancellationToken);
+            if (error != null)
+                throw new RequestException($"Cannot renew the Steam session. {error}", e.HttpStatusCode, null, e);
+
+            return await SteamGuardAccount.FetchConfirmationAsync(cancellationToken);
+        }
+    }
+
+    internal Task<string?> ReLoginAsync() => ReLoginAsync(SteamGuardAccount.MaFile, _accountCancellation.Token);
+
+    private async Task<string?> ReLoginAsync(SteamMaFile previousMaFile, CancellationToken cancellationToken)
+    {
+        using var releaser = await _sessionLock.LockAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var account = SteamGuardAccount;
+        if (ReferenceEquals(account.MaFile, previousMaFile))
+        {
+            var username = account.MaFile.AccountName;
+            var password = Credentials.Password;
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+                return "The saved Steam username or password is missing.";
+
+            var result = await account.LoginAgainAsync(username, password, cancellationToken);
+            if (result != null)
+                return result;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await _sdaManager.SaveMaFile(account);
+        }
+
+        return null;
+    }
+
+    internal async Task UpdateProxyAsync(IWebProxy? proxy, string? proxyString)
+    {
+        var cancellationToken = _accountCancellation.Token;
+        using var releaser = await _sessionLock.LockAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        SteamGuardAccount = new SteamGuardAccount(SteamGuardAccount.MaFile,
+            new SteamRestClient(proxy), new SimpleSteamTime(), NullLogger<SteamGuardAccount>.Instance);
+        Credentials.ProxyString = proxyString;
+        Credentials.Proxy = proxy;
+    }
 
     private async Task AutoConfirmWorkingLoop()
     {
-        var cancellationToken = _autoConfirmCancellation.Token;
+        var cancellationToken = _accountCancellation.Token;
 
         if (SdaSettings.IsEnabledAutoConfirm)
         {
@@ -61,6 +120,7 @@ public class SdaWithCredentials
             return;
         }
 
+        var previousMaFile = SteamGuardAccount.MaFile;
         try
         {
             var confirmations = (await SteamGuardAccount.FetchConfirmationAsync(cancellationToken))
@@ -82,18 +142,10 @@ public class SdaWithCredentials
 
                 try
                 {
-                    var result =
-                        await SteamGuardAccount.LoginAgainAsync(SteamGuardAccount.MaFile.AccountName,
-                            Credentials.Password, cancellationToken);
-
+                    var result = await ReLoginAsync(previousMaFile, cancellationToken);
                     if (result != null)
-                    {
                         await Task.Delay(SdaSettings.AutoConfirmDelay * 5, cancellationToken);
-                        return;
-                    }
 
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await _sdaManager.SaveMaFile(SteamGuardAccount);
                     return;
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)

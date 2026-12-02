@@ -5,8 +5,8 @@ using System.Windows.Input;
 using Avalonia.Controls;
 using ReactiveUI;
 using SteamAuthentication.Exceptions;
-using SteamAuthentication.LogicModels;
 using SteamAuthentication.Models;
+using TradeOnSda.Data;
 using TradeOnSda.ViewModels;
 using TradeOnSda.Views.ConfirmationItem;
 using TradeOnSda.Windows.NotificationMessage;
@@ -32,13 +32,14 @@ public class ConfirmationsViewModel : ViewModelBase
 
     public ICommand RefreshConfirmationsCommand { get; }
 
-    public ConfirmationsViewModel(SdaConfirmation[] sdaConfirmations, SteamGuardAccount steamGuardAccount,
+    public ConfirmationsViewModel(SdaConfirmation[] sdaConfirmations, SdaWithCredentials account,
         Window ownerWindow)
     {
         SdaConfirmations = sdaConfirmations;
 
         IsNoConfirmations = sdaConfirmations.Length == 0;
 
+        var steamGuardAccount = account.SteamGuardAccount;
         ConfirmationsViewModels = new ObservableCollection<ConfirmationItemViewModel>(sdaConfirmations
             .Select(t => new ConfirmationItemViewModel(steamGuardAccount, t, ownerWindow, this)));
 
@@ -46,10 +47,11 @@ public class ConfirmationsViewModel : ViewModelBase
         {
             try
             {
-                var newConfirmations = (await steamGuardAccount.FetchConfirmationAsync())
+                var newConfirmations = (await account.FetchConfirmationsWithReLoginAsync())
                     .Where(t => t.ConfirmationType is ConfirmationType.Trade or ConfirmationType.MarketSellTransaction or ConfirmationType.Order)
                     .ToArray();
 
+                steamGuardAccount = account.SteamGuardAccount;
                 SdaConfirmations = newConfirmations;
                 
                 ConfirmationsViewModels.Clear();

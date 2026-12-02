@@ -5,10 +5,8 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Controls;
 using DynamicData.Binding;
-using Microsoft.Extensions.Logging.Abstractions;
 using ReactiveUI;
 using SteamAuthentication.Exceptions;
-using SteamAuthentication.LogicModels;
 using SteamAuthentication.Models;
 using TradeOnSda.Data;
 using TradeOnSda.ViewModels;
@@ -181,11 +179,11 @@ public class AccountViewModel : ViewModelBase
         {
             try
             {
-                var confirmations = (await SdaWithCredentials.SteamGuardAccount.FetchConfirmationAsync()).Where(t =>
+                var confirmations = (await SdaWithCredentials.FetchConfirmationsWithReLoginAsync()).Where(t =>
                     t.ConfirmationType is ConfirmationType.Trade or ConfirmationType.MarketSellTransaction
                         or ConfirmationType.Recovery or ConfirmationType.Order).ToArray();
 
-                var window = new ConfirmationsWindow(confirmations, SdaWithCredentials.SteamGuardAccount);
+                var window = new ConfirmationsWindow(confirmations, SdaWithCredentials);
 
                 window.Show();
             }
@@ -324,13 +322,13 @@ public class DefaultAccountViewCommandStrategy : IAccountViewCommandStrategy
     {
         try
         {
-            var confirmations = await _accountViewModel.SdaWithCredentials.SteamGuardAccount.FetchConfirmationAsync();
+            var confirmations = await _accountViewModel.SdaWithCredentials.FetchConfirmationsWithReLoginAsync();
 
             confirmations = confirmations.Where(t =>
                 t.ConfirmationType is ConfirmationType.Trade or ConfirmationType.MarketSellTransaction or ConfirmationType.WebKey
                     or ConfirmationType.Recovery or ConfirmationType.Order).ToArray();
 
-            var window = new ConfirmationsWindow(confirmations, _accountViewModel.SdaWithCredentials.SteamGuardAccount);
+            var window = new ConfirmationsWindow(confirmations, _accountViewModel.SdaWithCredentials);
 
             window.Show();
         }
@@ -391,14 +389,14 @@ public class EditProxyAccountViewCommandStrategy : ViewModelBase, IAccountViewCo
                 return;
             }
 
-        _accountViewModel.SdaWithCredentials.Credentials.ProxyString = TextBoxText;
-        _accountViewModel.SdaWithCredentials.Credentials.Proxy = proxy;
-
-        var oldSda = _accountViewModel.SdaWithCredentials.SteamGuardAccount;
-        var newSteamTime = new SimpleSteamTime();
-
-        _accountViewModel.SdaWithCredentials.SteamGuardAccount = new SteamGuardAccount(oldSda.MaFile,
-            new SteamRestClient(proxy), newSteamTime, NullLogger<SteamGuardAccount>.Instance);
+        try
+        {
+            await _accountViewModel.SdaWithCredentials.UpdateProxyAsync(proxy, TextBoxText);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
         await _accountViewModel.SdaManager.SaveSettingsAsync();
 

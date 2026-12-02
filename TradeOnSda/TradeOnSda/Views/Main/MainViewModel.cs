@@ -199,20 +199,13 @@ public class MainViewModel : ViewModelBase
 
             try
             {
-                var credentials = selectedAccountViewModel.SdaWithCredentials.Credentials;
-                var username = selectedAccountViewModel.SdaWithCredentials.SteamGuardAccount.MaFile.AccountName;
-
-                var result =
-                    await selectedAccountViewModel.SdaWithCredentials.SteamGuardAccount.LoginAgainAsync(username,
-                        credentials.Password);
+                var result = await selectedAccountViewModel.SdaWithCredentials.ReLoginAsync();
 
                 if (result != null)
                 {
                     await NotificationsMessageWindow.ShowWindow($"Error login in steam, message: {result}", _ownerWindow);
                     return;
                 }
-
-                await SdaManager.SaveMaFile(selectedAccountViewModel.SdaWithCredentials.SteamGuardAccount);
 
                 var _ =Task.Run(async () =>
                 {

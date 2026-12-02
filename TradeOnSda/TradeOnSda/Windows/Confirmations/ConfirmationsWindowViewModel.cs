@@ -1,6 +1,6 @@
 using Avalonia.Controls;
-using SteamAuthentication.LogicModels;
 using SteamAuthentication.Models;
+using TradeOnSda.Data;
 using TradeOnSda.ViewModels;
 using TradeOnSda.Views.Confirmations;
 
@@ -10,9 +10,9 @@ public class ConfirmationsWindowViewModel : ViewModelBase
 {
     public ConfirmationsViewModel ConfirmationsViewModel { get; }
 
-    public ConfirmationsWindowViewModel(SdaConfirmation[] sdaConfirmations, SteamGuardAccount sda, Window ownerWindow)
+    public ConfirmationsWindowViewModel(SdaConfirmation[] sdaConfirmations, SdaWithCredentials account, Window ownerWindow)
     {
-        ConfirmationsViewModel = new ConfirmationsViewModel(sdaConfirmations, sda, ownerWindow);
+        ConfirmationsViewModel = new ConfirmationsViewModel(sdaConfirmations, account, ownerWindow);
     }
 
     public ConfirmationsWindowViewModel()
